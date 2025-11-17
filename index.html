@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Калькулятор топлива</title>
+  <style>
+    /* Убираем все возможные источники горизонтального переполнения */
+    html, body {
+      width: 100%;
+      overflow-x: hidden;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      max-width: 600px;
+      margin: 20px auto;
+      padding: 0 15px;
+      background: #f8f9fa;
+      color: #212529;
+      /* Гарантируем, что body не выходит за пределы */
+      box-sizing: border-box;
+    }
+
+    h1 {
+      text-align: center;
+      color: #1c2a48;
+      margin-bottom: 25px;
+      /* Убираем возможные отрицательные отступы */
+      margin-left: 0;
+      margin-right: 0;
+    }
+
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .form-group {
+      margin-bottom: 18px;
+      width: 100%;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 600;
+      width: 100%;
+    }
+
+    /* Критически важные исправления для мобильных */
+    input, select {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ced4da;
+      border-radius: 6px;
+      font-size: 16px; /* Предотвращает авто-масштабирование на iOS */
+      box-sizing: border-box;
+      /* Явно запрещаем горизонтальное переполнение */
+      overflow: hidden;
+      /* Убираем внутренние отступы, которые могут ломать размер */
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      appearance: none;
+    }
+
+    /* Дополнительная защита от переполнения */
+    input::-webkit-outer-spin-button,
+    input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+
+    button {
+      width: 100%;
+      padding: 12px;
+      background: #0d6efd;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      box-sizing: border-box;
+    }
+
+    button:hover {
+      background: #0b5ed7;
+    }
+
+    #result {
+      margin-top: 20px;
+      padding: 15px;
+      background: #e9ecef;
+      border-radius: 8px;
+      display: none;
+      box-sizing: border-box;
+    }
+
+    .error {
+      color: #dc3545;
+      background: #f8d7da;
+      border: 1px solid #f5c6cb;
+    }
+
+    .success {
+      color: #198754;
+      background: #d1e7dd;
+      border: 1px solid #bae0c5;
+    }
+
+    /* Дополнительная защита: обнуляем все отступы у корня */
+    * {
+      margin: 0;
+      padding: 0;
+    }
+  </style>
+</head>
+<body>
+  <!-- (Остальной HTML-код без изменений) -->
+  <h1>Калькулятор объёма топлива</h1>
+  
+  <div class="card">
+    <div class="form-group">
+      <label for="vehicleType">Тип транспорта:</label>
+      <select id="vehicleType">
+        <option value="schmitz">Schmitz cargobull</option>
+        <option value="krone">Krone (KRONENBERG)</option>
+        <option value="volvo">Volvo FH 13</option>
+      </select>
+    </div>
+
+    <div id="schmitzKroneFields">
+      <div class="form-group">
+        <label for="fuelLevel">Уровень топлива (см):</label>
+        <input type="number" id="fuelLevel" step="0.1" min="0" placeholder="Например: 35">
+      </div>
+    </div>
+
+    <div id="volvoFields" style="display: none;">
+      <div class="form-group">
+        <label for="leftLevel">Левый бак (см):</label>
+        <input type="number" id="leftLevel" step="0.1" min="0" placeholder="Например: 25">
+      </div>
+      <div class="form-group">
+        <label for="rightLevel">Правый бак (см):</label>
+        <input type="number" id="rightLevel" step="0.1" min="0" placeholder="Например: 25">
+      </div>
+    </div>
+
+    <button onclick="calculate()">Рассчитать объём</button>
+    
+    <div id="result"></div>
+  </div>
+
+  <script>
+    // (JS-код без изменений)
+    const TABLES = {
+      schmitz: {
+        cm: [20,25,30,34,37,41,44,47,50,54,56,59,62,66,68,71,74,76,80,82,86,89],
+        liters: [20,30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180,190,200,210,220,230],
+        range: [20, 89]
+      },
+      krone: {
+        cm: [13.5,19,24,28.5,33,37,41,45.5,50,54,57,60.5,64,68,72,76,80,83.5,87.5,91.5,95,99,105],
+        liters: [10,20,30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180,190,200,210,220,230],
+        range: [13.5, 105]
+      },
+      volvo: {
+        cm: Array.from({length: 70}, (_, i) => i + 1),
+        left: [5,11,16.5,22.5,28,36,44.5,52.5,61,69,78,87.5,96.5,106,115,124,133.5,142.5,152,164,174.5,185,195,205.5,216,226.5,237,248,258.5,269,279.5,290,301,311.5,322,333,343.5,354.5,365,376,386.5,397,408,418.5,429,439.5,450,460,470.5,481,491,500.5,510.5,520,530,539.5,549,558,567.5,577,585,593.5,601.5,610,618,624.5,631,637,643.5,650],
+        right: [5,11,16,21,26,33.5,41,49,56.5,64,72.5,81,90,98.5,107,116.5,126,135,144.5,154,163,173,183,192.5,202,212,222,232,242,252,262,272,282,292,302,312,322,332,342,352,362,372,382,392,402,412,422,432,442,451,460,469.5,478.5,488,497,506,514.5,523.5,532,541,549,556.5,564.5,572,580,586,592,598,604,610],
+        range: [1, 70]
+      }
+    };
+
+    document.getElementById('vehicleType').addEventListener('change', function() {
+      const isVolvo = this.value === 'volvo';
+      document.getElementById('schmitzKroneFields').style.display = isVolvo ? 'none' : 'block';
+      document.getElementById('volvoFields').style.display = isVolvo ? 'block' : 'none';
+      document.getElementById('result').style.display = 'none';
+    });
+
+    function interpolate(x, xTable, yTable) {
+      if (x < xTable[0] || x > xTable[xTable.length - 1]) return null;
+      if (xTable.includes(x)) return yTable[xTable.indexOf(x)];
+      
+      for (let i = 0; i < xTable.length - 1; i++) {
+        if (x >= xTable[i] && x <= xTable[i + 1]) {
+          const x0 = xTable[i], x1 = xTable[i + 1];
+          const y0 = yTable[i], y1 = yTable[i + 1];
+          return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+        }
+      }
+      return null;
+    }
+
+    function calculate() {
+      const type = document.getElementById('vehicleType').value;
+      const resultDiv = document.getElementById('result');
+      resultDiv.style.display = 'block';
+
+      try {
+        if (type === 'volvo') {
+          const leftCm = parseFloat(document.getElementById('leftLevel').value);
+          const rightCm = parseFloat(document.getElementById('rightLevel').value);
+          
+          if (isNaN(leftCm) || isNaN(rightCm)) throw new Error('Введите оба уровня');
+          
+          const leftVol = interpolate(leftCm, TABLES.volvo.cm, TABLES.volvo.left);
+          const rightVol = interpolate(rightCm, TABLES.volvo.cm, TABLES.volvo.right);
+          
+          if (leftVol === null && rightVol === null) {
+            throw new Error(`Уровни вне диапазона (${TABLES.volvo.range[0]}–${TABLES.volvo.range[1]} см)`);
+          }
+          
+          let html = '';
+          if (leftVol !== null) {
+            html += `<div>Левый бак: ${leftVol.toFixed(1)} л</div>`;
+          } else {
+            html += `<div style="color:#dc3545">Левый: уровень вне диапазона</div>`;
+          }
+          
+          if (rightVol !== null) {
+            html += `<div>Правый бак: ${rightVol.toFixed(1)} л</div>`;
+          } else {
+            html += `<div style="color:#dc3545">Правый: уровень вне диапазона</div>`;
+          }
+          
+          if (leftVol !== null && rightVol !== null) {
+            html += `<div><strong>Общий объём: ${(leftVol + rightVol).toFixed(1)} л</strong></div>`;
+          }
+          
+          resultDiv.innerHTML = html;
+          resultDiv.className = 'success';
+        } 
+        else {
+          const cm = parseFloat(document.getElementById('fuelLevel').value);
+          if (isNaN(cm)) throw new Error('Введите уровень топлива');
+          
+          const table = TABLES[type];
+          const vol = interpolate(cm, table.cm, table.liters);
+          
+          if (vol === null) {
+            throw new Error(`Уровень вне диапазона (${table.range[0]}–${table.range[1]} см)`);
+          }
+          
+          resultDiv.innerHTML = `Объём топлива: <strong>${vol.toFixed(1)} л</strong>`;
+          resultDiv.className = 'success';
+        }
+      } catch (e) {
+        resultDiv.innerHTML = e.message;
+        resultDiv.className = 'error';
+      }
+    }
+
+    document.addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') calculate();
+    });
+  </script>
+</body>
+</html>
